@@ -1,0 +1,69 @@
+version: '3'
+services:
+    database: 
+        container_name: photo_db 
+        image: postgres:latest
+        restart: unless-stopped
+        ports: 
+        - "5432:5432"
+        volumes: 
+        - ./srv/data/db:/data/db # update to where PG wants data volume
+        - ./srv/data/postgres:/var/lib/postgresql/data #update to where PG wants conf file
+        - ./init.sh:/docker-entrypoint-initdb.d/init.sh
+        environment: 
+            POSTGRES_DB: photos
+            POSTGRES_USER: docker
+            POSTGRES_PASSWORD: test
+            PGDATA: /var/lib/postgresql/data
+        networks: 
+        - backendnet
+
+    backend: 
+        container_name: photo_backend
+        image: slimpsv/photo_backend
+        restart: unless-stopped
+        depends_on:
+        - database
+        build: backend/.
+        ports:
+        - "5000:5000"
+        volumes:
+        - ./srv/images:/app/static/images # should map to S3 bucket or similar
+        - ./srv/data:/app/data # will remove when DB service available
+        networks: 
+        - frontendnet
+        - backendnet
+
+
+    frontend:
+        container_name: photo_frontend
+        image: slimpsv/photo_frontend
+        restart: unless-stopped
+        build: frontend/.
+        ports: 
+        - "3000:3000"
+        networks: 
+        - frontendnet
+        - proxynet
+
+    nginx-proxy:
+        image: jwilder/nginx-proxy
+        container_name: proxy
+        ports:
+        - 80:80
+        volumes:
+        - /var/run/docker.sock:/tmp/docker.sock:ro
+        - /etc/nginx/vhost.d
+        networks:
+        - proxynet
+
+
+networks:
+    frontendnet:
+    backendnet:
+    proxynet:
+        driver: bridge
+
+volumes:
+    database:
+    backend:
